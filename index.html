@@ -161,10 +161,6 @@
 
   /* directions */
   #dirWrap { padding:12px 20px 20px; }
-  #steps { list-style:none; margin:0; padding:0; }
-  #steps li { display:flex; gap:12px; padding:12px 2px; border-bottom:1px solid var(--line); font-size:13px; align-items:baseline; }
-  #steps .n { color:var(--muted); font-size:11px; min-width:18px; font-weight:700; }
-  #steps .instr b { font-weight:600; color:var(--ink); }
 
   /* ---------- map ---------- */
   #mapWrap { position:absolute; inset:0; z-index:1; overflow:hidden; transform-origin:center center; }
@@ -252,9 +248,7 @@
         <button class="btn btnGhost" id="saveCurrentBtn" style="display:none">💾 Save this route</button>
       </div>
       <div id="dirWrap" style="display:none">
-        <div class="lbl">Turn-by-turn</div>
-        <ol id="steps"></ol>
-        <button class="btn btnGhost" id="gpx" style="margin-top:8px;width:100%">⬇ Export GPX</button>
+        <button class="btn btnGhost" id="gpx" style="width:100%">⬇ Export GPX</button>
         <button class="btn btnPrimary" id="navBtn" style="width:100%;margin-top:8px">🚗 Start drive mode</button>
       </div>
       <div id="savedWrap">
@@ -885,15 +879,6 @@ function updateRouteUI(){
   $("sTime").textContent = (state.mode === "transit" ? "~" : "") + fmtDur(sel.durS);
   $("sArr").textContent = fmtETA(sel.durS);
   $("saveCurrentBtn").style.display = "block";
-  const ol = $("steps"); ol.innerHTML = "";
-  sel.steps.forEach((s, i) => {
-    const li = document.createElement("li");
-    li.innerHTML = '<span class="n">' + (i+1) + '.</span><span class="instr"></span>';
-    li.querySelector(".instr").innerHTML = "<b></b> <span style='color:var(--muted)'></span>";
-    li.querySelector("b").textContent = s.instr;
-    li.querySelector("span:last-child").textContent = s.dist > 0 ? "(" + fmtDist(s.dist) + ")" : "";
-    ol.appendChild(li);
-  });
   $("dirWrap").style.display = "block";
   if (sel.distM >= 300) loadElevation(sel.coords); else $("elevWrap").style.display = "none";
 }
