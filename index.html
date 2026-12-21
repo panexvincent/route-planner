@@ -1,0 +1,874 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Route Planner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#6d4aff">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root { --bg:#f7f8fa; --panel:#ffffff; --line:#e0e0e6; --ink:#1b1b1f; --muted:#6b7280; --accent:#6d4aff; --accent2:#00c2c7; --green:#16a34a; --red:#dc2626; --radius:10px; --shadow:0 1px 3px rgba(16,24,40,.08),0 1px 2px rgba(16,24,40,.04); }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif; color:var(--ink); background:var(--bg); -webkit-font-smoothing:antialiased; }
+  #app { position:relative; height:100vh; }
+  ::-webkit-scrollbar { width:8px; } ::-webkit-scrollbar-thumb { background:#d3d8e0; border-radius:4px; }
+  /* ---------- floating panel (Proton-style) ---------- */
+  #sidebar { position:absolute; top:14px; left:14px; z-index:1000; width:392px; max-width:calc(100vw - 28px); max-height:calc(100vh - 28px); background:var(--panel); border:1px solid var(--line); border-radius:16px; display:flex; flex-direction:column; box-shadow:0 6px 24px rgba(16,24,40,.12),0 2px 6px rgba(16,24,40,.08); overflow:hidden; }
+  #sidebar.collapsed .scroll, #sidebar.collapsed #summary, #sidebar.collapsed #err { display:none; }
+  #brand { padding:14px 16px 12px; display:flex; align-items:center; gap:10px; cursor:pointer; user-select:none; }
+  #brand .logo { width:32px; height:32px; border-radius:9px; background:var(--accent); display:flex; align-items:center; justify-content:center; font-size:16px; color:#fff; flex:none; }
+  #brand h1 { margin:0; font-size:15.5px; letter-spacing:.2px; font-weight:600; }
+  #brand p { margin:1px 0 0; font-size:11px; color:var(--muted); }
+  #brand .chev { margin-left:auto; color:var(--muted); font-size:12px; transition:transform .2s; }
+  #sidebar.collapsed #brand .chev { transform:rotate(180deg); }
+  #brandHead { border-bottom:1px solid var(--line); }
+  .scroll { overflow-y:auto; flex:1; min-height:0; }
+  /* search */
+  #searchWrap { padding:14px 18px 4px; }
+  #searchBox { position:relative; }
+  #search { width:100%; padding:10px 36px 10px 34px; border:1px solid var(--line); border-radius:24px; font-size:13.5px; outline:none; background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.4'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 12px center; box-shadow:var(--shadow); transition:border-color .15s, box-shadow .15s; }
+  #search:focus { border-color:var(--accent); box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+  #searchClear { position:absolute; right:8px; top:50%; transform:translateY(-50%); border:none; background:none; cursor:pointer; color:var(--muted); font-size:14px; padding:4px; display:none; }
+  #results { list-style:none; margin:6px 0 0; padding:4px 0; border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; box-shadow:var(--shadow); }
+  #results li { padding:9px 14px; cursor:pointer; font-size:13px; }
+  #results li:hover { background:#f3f7ff; }
+  #results li + li { border-top:1px solid #f0f2f5; }
+  #results .rname { font-weight:600; }
+  #results .rdetail { color:var(--muted); font-size:11.5px; margin-top:1px; }
+  #searchStatus { font-size:11.5px; color:var(--muted); padding:6px 2px 0; }
+  /* mode */
+  #modeWrap { padding:12px 18px 6px; }
+  #modeWrap .lbl, .lbl { font-size:11px; text-transform:uppercase; letter-spacing:.7px; color:var(--muted); font-weight:700; margin-bottom:7px; }
+  #modes { display:flex; gap:4px; flex-wrap:wrap; background:#f5f5f7; padding:3px; border-radius:8px; }
+  .mode { border:none; background:transparent; border-radius:6px; padding:7px 11px; font-size:13px; cursor:pointer; display:flex; gap:5px; align-items:center; color:var(--muted); transition:all .15s; }
+  .mode:hover { color:var(--ink); }
+  .mode.on { background:#fff; color:var(--accent); font-weight:600; box-shadow:var(--shadow); }
+  /* stops */
+  #stopsWrap { padding:10px 18px 6px; }
+  #stops { list-style:none; margin:0; padding:0; border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; box-shadow:var(--shadow); background:#fff; }
+  #stops:empty { display:none; }
+  #stops li { display:flex; align-items:center; gap:8px; padding:9px 12px; font-size:13px; }
+  #stops li + li { border-top:1px solid #f0f2f5; }
+  #stops .pin { width:24px; height:24px; border-radius:50%; color:#fff; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; flex:none; box-shadow:var(--shadow); }
+  .pin.start { background:var(--green); } .pin.mid { background:var(--accent); } .pin.end { background:var(--red); }
+  #stops .sname { flex:1; min-width:0; }
+  #stops .sname .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  #stops .sname .sub { font-size:11px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #stops .mv { border:none; background:#eef1f5; border-radius:6px; cursor:pointer; font-size:11px; width:22px; height:22px; color:var(--muted); }
+  #stops .mv:hover { background:#dde3ec; color:var(--ink); }
+  #stops .mv:disabled { opacity:.3; cursor:default; }
+  #stops .del { border:none; background:none; cursor:pointer; color:#c23b3b; font-size:14px; width:22px; }
+  .hint { font-size:11.5px; color:var(--muted); padding:5px 2px; }
+  #btnRow { display:flex; gap:8px; padding:8px 18px 14px; }
+  .btn { border:none; border-radius:10px; padding:10px 16px; font-size:13.5px; cursor:pointer; font-weight:700; transition:all .15s; }
+  .btnPrimary { background:var(--accent); color:#fff; flex:1; box-shadow:0 2px 6px rgba(37,99,235,.3); }
+  .btnPrimary:hover { background:#1d4fd8; box-shadow:0 3px 10px rgba(37,99,235,.4); }
+  .btnPrimary:disabled { opacity:.6; cursor:default; }
+  .btnGhost { background:#f1f3f6; color:var(--ink); }
+  .btnGhost:hover { background:#e2e6ec; }
+  /* summary + route cards */
+  #summary { border-top:1px solid var(--line); background:#fbfcfe; padding:14px 18px; }
+  #summary .row { display:flex; gap:20px; }
+  .stat .v { font-size:18px; font-weight:800; letter-spacing:-.2px; }
+  .stat .k { font-size:10.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.6px; margin-top:1px; }
+  #altRoutes { display:none; flex-direction:column; gap:7px; margin-top:11px; }
+  .altCard { border:1.5px solid var(--line); background:#fff; border-radius:var(--radius); padding:10px 12px; cursor:pointer; text-align:left; transition:all .15s; box-shadow:var(--shadow); display:flex; flex-direction:column; gap:3px; }
+  .altCard:hover { border-color:#b9c4d4; transform:translateY(-1px); }
+  .altCard.on { border-color:var(--accent); background:#f6f9ff; box-shadow:0 0 0 3px rgba(37,99,235,.1); }
+  .altCard .top { display:flex; justify-content:space-between; align-items:center; }
+  .altCard .rname { font-size:13px; font-weight:700; }
+  .altCard .badge { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; padding:3px 8px; border-radius:999px; background:#e8f5ec; color:var(--green); }
+  .altCard .badge.alt { background:#eef1f5; color:var(--muted); }
+  .altCard .stats { font-size:12px; color:var(--ink); font-weight:600; }
+  .altCard .delta { font-size:11px; color:var(--muted); }
+  #warn { display:none; font-size:11.5px; color:#8a6d1f; margin-top:6px; }
+  /* ---------- drive mode ---------- */
+  #navBanner { display:none; position:absolute; top:14px; left:50%; transform:translateX(-50%); z-index:1500; width:min(420px, calc(100vw - 28px)); background:#1b1b1f; color:#fff; border-radius:14px; padding:12px 60px 12px 16px; box-shadow:0 8px 24px rgba(0,0,0,.35); flex-direction:column; gap:2px; }
+  #navInstr { font-size:16px; font-weight:700; line-height:1.25; }
+  #navDist { font-size:13px; color:#9aa4b2; }
+  #navNext { font-size:11.5px; color:#6b7280; margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #navExit { position:absolute; right:8px; top:50%; transform:translateY(-50%); background:#3a3a44; color:#fff; border:none; border-radius:8px; padding:8px 10px; font-size:12px; font-weight:700; cursor:pointer; }
+  #navExit:hover { background:#4a4a56; }
+  .navDot { width:20px; height:20px; border-radius:50%; background:#2563eb; border:3px solid #fff; box-shadow:0 1px 6px rgba(0,0,0,.4); }
+  /* moving navigation arrow */
+  .navArrowWrap { transition: transform .8s linear, -webkit-transform .8s linear; }
+  #navArrowInner { width:44px; height:44px; transition: transform .25s ease-out; }
+  #elevWrap { margin-top:10px; }
+  #elevChart { width:100%; height:90px; }
+  #elevStats { display:flex; gap:14px; font-size:11.5px; color:var(--muted); margin-top:3px; }
+  #err { display:none; margin:0 18px 10px; padding:10px 13px; background:#fdecec; border:1px solid #f3c2c2; color:#8f2020; border-radius:10px; font-size:12.5px; }
+  /* directions */
+  #dirWrap { padding:10px 18px 18px; }
+  #steps { list-style:none; margin:0; padding:0; }
+  #steps li { display:flex; gap:10px; padding:9px 2px; border-bottom:1px solid #f0f2f5; font-size:12.5px; align-items:baseline; }
+  #steps .n { color:var(--muted); font-size:11px; min-width:16px; font-weight:700; }
+  #steps .instr b { font-weight:600; }
+  /* ---------- map (full screen, panel floats above) ---------- */
+  #map { position:absolute; inset:0; z-index:1; }
+#offlineNote { display:none; position:absolute; inset:0; z-index:2000; background:rgba(247,248,250,.96); padding:24px; text-align:center; font-size:13.5px; color:var(--ink); flex-direction:column; align-items:center; justify-content:center; gap:10px; }
+#offlineNote .big { font-size:16px; font-weight:700; }
+#offlineNote .steps { max-width:420px; line-height:1.55; color:var(--muted); }
+#offlineNote ol { text-align:left; }
+#mapNote { position:absolute; z-index:1000; bottom:12px; left:12px; background:rgba(255,255,255,.92); border:1px solid var(--line); border-radius:999px; padding:5px 12px; font-size:11px; color:var(--muted); box-shadow:var(--shadow); }
+  .leaflet-popup-content { font-size:13px; }
+  #gpex { display:none; }
+  @media (max-width:760px){ #sidebar { left:8px; right:8px; width:auto; top:8px; max-height:calc(100vh - 16px); } }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="sidebar">
+    <div id="brandHead">
+      <div id="brand">
+        <div class="logo">🧭</div>
+        <div>
+          <h1>Route Planner</h1>
+          <p>Trips, bike rides & hikes — OpenStreetMap</p>
+        </div>
+        <span class="chev">▾</span>
+      </div>
+    </div>
+    <div class="scroll">
+      <div id="searchWrap">
+      <div id="searchArea">
+        <div class="lbl">Find a place</div>
+        <div id="searchBox">
+          <input id="search" type="text" placeholder="Search a place or address…" autocomplete="off" />
+          <button id="searchClear" title="Clear">✕</button>
+        </div>
+        <ul id="results" style="display:none"></ul>
+        <div id="searchStatus"></div>
+        <button class="btn btnGhost" id="myLoc" style="margin-top:8px;font-size:12.5px;width:100%">📍 Use my current location</button>
+        <div class="hint" id="locStatus" style="display:none"></div>
+      </div>
+      </div>
+      <div id="stopsWrap">
+        <div class="lbl">Your stops</div>
+        <ul id="stops"></ul>
+        <button class="btn btnGhost" id="addStopBtn" style="width:100%;margin-top:6px;font-size:12.5px;border-style:dashed;display:none">＋ Add a place</button>
+      </div>
+      <div id="modeWrap">
+        <div class="lbl">Travel mode</div>
+        <div id="modes">
+          <button class="mode" data-mode="car">🚗 Car</button>
+          <button class="mode" data-mode="bike">🚴 Cycling</button>
+          <button class="mode" data-mode="foot">🥾 Walking / Hiking</button>
+          <button class="mode" data-mode="transit">🚌 Transit</button>
+        </div>
+        <div class="hint" id="modeHint"></div>
+      </div>
+      <div id="prefWrap">
+        <div class="lbl">Avoid</div>
+        <div id="avoids" style="display:flex; gap:12px; font-size:13px; flex-wrap:wrap; align-items:center">
+          <label><input type="checkbox" id="avToll" /> Toll roads</label>
+          <label><input type="checkbox" id="avFerry" /> Ferries</label>
+          <label><input type="checkbox" id="avUnpaved" /> Unpaved roads</label>
+        </div>
+        <div class="hint">Avoid options & more alternatives use the free <a href="https://openrouteservice.org/dev/#/signup" target="_blank" rel="noopener">OpenRouteService API</a>. Sign up (takes a minute), then paste your key:</div>
+        <input id="orsKey" type="password" placeholder="OpenRouteService API key (optional)" style="width:100%;margin-top:6px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;font-size:12.5px" />
+        <div class="hint">ℹ Route times are estimated from average speeds — no live traffic (that needs a paid provider like TomTom or HERE).</div>
+      </div>
+      <div id="btnRow">
+        <button class="btn btnPrimary" id="go">Plan route</button>
+        <button class="btn btnGhost" id="clear">Clear</button>
+      </div>
+      <div id="err"></div>
+      <div id="summary" style="display:none">
+        <div class="row">
+          <div class="stat"><div class="v" id="sDist">–</div><div class="k">Distance</div></div>
+          <div class="stat"><div class="v" id="sTime">–</div><div class="k">Duration</div></div>
+          <div class="stat"><div class="v" id="sArr">–</div><div class="k">ETA</div></div>
+        </div>
+        <div id="altRoutes"></div>
+        <div id="warn"></div>
+        <div id="elevWrap" style="display:none">
+          <div class="lbl" style="margin-top:8px">Elevation profile</div>
+          <svg id="elevChart" viewBox="0 0 340 90" preserveAspectRatio="none"></svg>
+          <div id="elevStats"></div>
+        </div>
+      </div>
+      <div id="dirWrap" style="display:none">
+        <div class="lbl">Turn-by-turn</div>
+        <ol id="steps"></ol>
+        <button class="btn btnGhost" id="gpx" style="margin-top:8px">⬇ Export GPX</button>
+        <button class="btn btnPrimary" id="navBtn" style="width:100%;margin-top:8px">🚗 Start drive mode</button>
+      </div>
+    </div>
+  </div>
+  <div id="map">
+    <div id="navBanner">
+      <div id="navInstr"></div>
+      <div id="navDist"></div>
+      <div id="navNext"></div>
+      <button id="navExit">⏹</button>
+    </div>
+    <div id="offlineNote">
+      <div class="big">📴 Internet access is blocked in this preview</div>
+      <div class="steps">This app needs the internet to load map tiles and query routing servers, which the sandboxed preview does not allow. To use it:<ol>
+        <li>Download this HTML file (download button in the canvas toolbar)</li>
+        <li>Double-click the downloaded file to open it in your browser</li>
+        <li>The map, search, routing and elevation will all work there</li>
+      </ol></div>
+    </div>
+  </div>
+  <div id="mapNote">Map data © OpenStreetMap contributors · Routing by OSRM</div>
+</div>
+<a id="gpex"></a>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   Panex Route Planner
+   - Search:      Nominatim (OpenStreetMap)
+   - Routing:      OSRM via routing.openstreetmap.de (car/bike/foot)
+   - Elevation:    Open-Meteo Elevation API
+   - Map tiles:    OpenStreetMap
+   Note: public demo servers, for personal / light use.
+   ============================================================ */
+
+const OSRM = {
+  car:   "https://routing.openstreetmap.de/routed-car",
+  bike:  "https://routing.openstreetmap.de/routed-bike",
+  foot:  "https://routing.openstreetmap.de/routed-foot"
+};
+const MODE_HINT = {
+  car: "Fastest road route by car.",
+  bike: "Route follows cycle-friendly ways where available.",
+  foot: "Route follows footpaths and hiking trails where available.",
+  transit: "Transit timetables need a paid/keyed API — this gives a walking-route estimate to the destination. Pair it with your local transit app for exact times."
+};
+
+const state = {
+  stops: [],        // {name, sub, lat, lon}
+  mode: "car",
+  routes: [],       // [{coords, distM, durS, steps}]
+  selected: 0,
+  route: null,      // selected route
+  markers: [],
+  lines: []
+};
+
+/* ---------- map ---------- */
+if (typeof L !== "undefined") {
+  const map = L.map("map", { zoomControl: true }).setView([52.37, 4.89], 6);
+  // Default: OSM Germany mirror (tile.openstreetmap.org blocks requests
+  // from local files / unidentifiable apps with a 403).
+  const baseLayers = {
+    "Standard map": L.tileLayer("https://tile.openstreetmap.de/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(map),
+    "Cycling (CyclOSM)": L.tileLayer("https://a.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png", {
+      maxZoom: 20, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · CyclOSM'
+    }),
+    "Hiking (OpenTopoMap)": L.tileLayer("https://a.tile.opentopomap.org/{z}/{x}/{y}.png", {
+      maxZoom: 17, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · SRTM · OpenTopoMap (CC-BY-SA)'
+    })
+  };
+  L.control.layers(baseLayers, {}, { position: "topright" }).addTo(map);
+  checkNetwork();
+  window.__map = map;
+}
+const map = window.__map;
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+$("brand").addEventListener("click", () => $("sidebar").classList.toggle("collapsed"));
+function showOfflineNote(){ $("offlineNote").style.display = "flex"; }
+function checkNetwork(){
+  fetch("https://a.tile.openstreetmap.org/0/0/0.png", { mode: "no-cors", cache: "no-store" })
+    .then(() => {})
+    .catch(() => showOfflineNote());
+  // also hide the note after 4s if network seems fine but stays cautious
+}
+if (typeof L === "undefined") {
+  showOfflineNote();
+}
+function fmtDist(m){ return m >= 1000 ? (m/1000).toFixed(1).replace(".0","") + " km" : Math.round(m) + " m"; }
+function fmtDur(s){
+  if (!isFinite(s)) return "–";
+  const h = Math.floor(s/3600), m = Math.round((s%3600)/60);
+  if (s < 60) return "<1 min";
+  return h ? h + " h " + (m ? m + " min" : "") : m + " min";
+}
+function fmtETA(s){
+  const d = new Date(Date.now() + s*1000);
+  return d.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+}
+function showErr(msg){ const e = $("err"); e.textContent = msg; e.style.display = "block"; }
+function hideErr(){ $("err").style.display = "none"; }
+
+/* ---------- search (Nominatim) ---------- */
+let searchTimer = null;
+$("search").addEventListener("input", e => {
+  const q = e.target.value.trim();
+  $("searchClear").style.display = q ? "block" : "none";
+  clearTimeout(searchTimer);
+  if (q.length < 3) { $("results").style.display = "none"; $("searchStatus").textContent = ""; return; }
+  $("searchStatus").textContent = "Searching…";
+  searchTimer = setTimeout(() => doSearch(q), 450);
+});
+$("searchClear").addEventListener("click", () => {
+  $("search").value = ""; $("results").style.display = "none"; $("searchStatus").textContent = "";
+  $("searchClear").style.display = "none";
+});
+async function doSearch(q){
+  try {
+    const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&addressdetails=1&q=" + encodeURIComponent(q);
+    const res = await fetch(url, { headers: { "Accept-Language": "en" } });
+    const data = await res.json();
+    const ul = $("results");
+    ul.innerHTML = "";
+    if (!data.length) { $("searchStatus").textContent = "No results found."; ul.style.display = "none"; return; }
+    $("searchStatus").textContent = "";
+    data.forEach(r => {
+      const li = document.createElement("li");
+      const parts = (r.display_name || "").split(", ");
+      li.innerHTML = '<div class="rname"></div><div class="rdetail"></div>';
+      li.querySelector(".rname").textContent = parts[0];
+      li.querySelector(".rdetail").textContent = parts.slice(1).join(", ");
+      li.addEventListener("click", () => {
+        addStop({ name: parts[0], sub: parts.slice(1,3).join(", "), lat: +r.lat, lon: +r.lon });
+        ul.style.display = "none"; $("search").value = "";
+        $("searchClear").style.display = "none"; $("searchStatus").textContent = "";
+      });
+      ul.appendChild(li);
+    });
+    ul.style.display = "block";
+  } catch (err) {
+    $("searchStatus").textContent = "Search failed (network or rate limit).";
+  }
+}
+
+/* ---------- my location (GPS) ---------- */
+$("myLoc").addEventListener("click", () => {
+  const st = $("locStatus"); st.style.display = "block";
+  if (!navigator.geolocation) { st.textContent = "This browser does not support geolocation."; return; }
+  st.textContent = "Requesting location…";
+  $("myLoc").disabled = true;
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const { latitude: lat, longitude: lon } = pos.coords;
+    // reverse-geocode for a readable name (non-fatal if it fails)
+    let name = "My location", sub = lat.toFixed(5) + ", " + lon.toFixed(5);
+    try {
+      const res = await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&lat=" + lat + "&lon=" + lon, { headers: { "Accept-Language": "en" } });
+      const d = await res.json();
+      if (d && d.display_name) {
+        const parts = d.display_name.split(", ");
+        name = parts[0] || "My location";
+        sub = parts.slice(1, 3).join(", ");
+      }
+    } catch (e) { /* keep fallback name */ }
+    addStop({ name, sub, lat, lon, mine: true });
+    st.textContent = "";
+    st.style.display = "none";
+  }, err => {
+    st.textContent = err.code === err.PERMISSION_DENIED
+      ? "Location access denied — allow it in the browser's site settings."
+      : "Could not determine your location (" + err.message + ").";
+  }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+  $("myLoc").disabled = false;
+});
+
+/* ---------- stops list ---------- */
+function pinClass(i, n){ return i === 0 ? "start" : (i === n-1 ? "end" : "mid"); }
+function showSearch(show){
+  $("searchArea").style.display = show ? "block" : "none";
+  $("addStopBtn").style.display = show ? "none" : "block";
+  $("stopsWrap").style.display = (show && !state.stops.length) ? "none" : "block";
+  if (show) $("search").focus();
+}
+$("addStopBtn").addEventListener("click", () => showSearch(true));
+function addStop(s){
+  if (state.stops.length >= 12) { showErr("Maximum 12 stops."); return; }
+  hideErr();
+  state.stops.push(s);
+  renderStops();
+  showSearch(false);
+  map.setView([s.lat, s.lon], Math.max(map.getZoom(), 12));
+}
+function renderStops(){
+  const ul = $("stops"); ul.innerHTML = "";
+  const n = state.stops.length;
+  state.stops.forEach((s, i) => {
+    const li = document.createElement("li");
+    li.innerHTML =
+      '<div class="pin ' + pinClass(i,n) + '">' + (s.mine ? "📍" : (i === 0 ? "A" : (i === n-1 ? "B" : i))) + "</div>" +
+      '<div class="sname"><div class="nm"></div><div class="sub"></div></div>' +
+      '<button class="mv up" title="Move up">↑</button>' +
+      '<button class="mv down" title="Move down">↓</button>' +
+      '<button class="del" title="Remove">✕</button>';
+    li.querySelector(".nm").textContent = s.name;
+    li.querySelector(".sub").textContent = s.sub || (s.lat.toFixed(4) + ", " + s.lon.toFixed(4));
+    li.querySelector(".up").disabled = i === 0;
+    li.querySelector(".down").disabled = i === n-1;
+    li.querySelector(".up").onclick = () => { [state.stops[i-1], state.stops[i]] = [state.stops[i], state.stops[i-1]]; renderStops(); };
+    li.querySelector(".down").onclick = () => { [state.stops[i+1], state.stops[i]] = [state.stops[i], state.stops[i+1]]; renderStops(); };
+    li.querySelector(".del").onclick = () => {
+      state.stops.splice(i,1); renderStops();
+      if (!state.stops.length) showSearch(true);
+    };
+    ul.appendChild(li);
+  });
+}
+$("clear").addEventListener("click", () => {
+  state.stops = []; renderStops(); clearRoute(); showSearch(true);
+});
+
+/* ---------- mode ---------- */
+document.querySelectorAll(".mode").forEach(b => {
+  b.addEventListener("click", () => {
+    document.querySelectorAll(".mode").forEach(x => x.classList.remove("on"));
+    b.classList.add("on");
+    state.mode = b.dataset.mode;
+    $("modeHint").textContent = MODE_HINT[state.mode];
+  });
+});
+document.querySelector('.mode[data-mode="car"]').classList.add("on");
+$("modeHint").textContent = MODE_HINT.car;
+showSearch(true);
+
+/* ---------- routing (OSRM, one leg per stop pair) ---------- */
+function clearRoute(){
+  state.route = null; state.routes = []; state.selected = 0;
+  state.markers.forEach(m => map.removeLayer(m)); state.markers = [];
+  state.lines.forEach(l => map.removeLayer(l)); state.lines = [];
+  $("summary").style.display = "none";
+  $("dirWrap").style.display = "none";
+  $("altRoutes").style.display = "none";
+  $("warn").style.display = "none";
+}
+const PIN_POP = (label, s) => "<b>" + label + "</b><br>" + s.name;
+
+$("go").addEventListener("click", planRoute);
+
+const ORS = { car: "driving-car", bike: "cycling-regular", foot: "foot-walking" };
+const lonlat = s => s.lon.toFixed(6) + "," + s.lat.toFixed(6);
+function getAvoid(){
+  return { toll: $("avToll").checked, ferry: $("avFerry").checked, unpaved: $("avUnpaved").checked };
+}
+async function fetchJSON(url, opts){
+  const res = await fetch(url, opts);
+  if (!res.ok) {
+    let msg = "HTTP " + res.status;
+    try { const j = await res.json(); msg = j.error?.message || j.message || msg; } catch (e) {}
+    throw new Error(msg);
+  }
+  return res.json();
+}
+
+async function planRoute(){
+  if (nav.active) navStop();
+  hideErr(); clearRoute();
+  if (state.stops.length < 2) { showErr("Add at least a start and a destination."); return; }
+  $("go").textContent = "Planning…"; $("go").disabled = true;
+  try {
+    const key = $("orsKey").value.trim();
+    const av = getAvoid();
+    if ((av.toll || av.ferry || av.unpaved) && !key) {
+      throw new Error("Avoiding tolls, ferries or unpaved roads is not supported by the free OSRM servers. " +
+        "Paste a free OpenRouteService API key in the key field above (signup takes a minute at openrouteservice.org).");
+    }
+    if (key) await planORS(key, av);
+    else await planOSRM();
+  } catch (err) {
+    showErr(err.message === "Failed to fetch"
+      ? "Routing failed: could not reach the routing server (check your internet connection)."
+      : err.message);
+  } finally {
+    $("go").textContent = "Plan route"; $("go").disabled = false;
+  }
+}
+
+/* ---- OSRM (free public servers): alternatives for 2-stop routes ---- */
+async function planOSRM(){
+  const profile = state.mode === "transit" ? "foot" : state.mode;
+  const base = OSRM[profile];
+  let routes = [];
+  if (state.stops.length === 2) {
+    // OSRM returns up to 2-3 alternatives for a single leg
+    const url = base + "/route/v1/" + profile + "/" + lonlat(state.stops[0]) + ";" +
+      lonlat(state.stops[1]) + "?overview=full&geometries=geojson&steps=true&alternatives=3";
+    const data = await fetchJSON(url);
+    if (data.code !== "Ok" || !data.routes?.length) throw new Error("No route found between the two stops.");
+    routes = data.routes.map(r => ({
+      coords: r.geometry.coordinates,
+      distM: r.distance, durS: r.duration,
+      steps: (r.legs[0].steps || []).map(st => ({ instr: instruction(st), dist: st.distance, loc: st.maneuver?.location }))
+    }));
+  } else {
+    const allCoords = []; const allSteps = []; let totalM = 0, totalS = 0;
+    for (let i = 0; i < state.stops.length - 1; i++){
+      const a = state.stops[i], b = state.stops[i+1];
+      const url = base + "/route/v1/" + profile + "/" + lonlat(a) + ";" + lonlat(b) +
+        "?overview=full&geometries=geojson&steps=true";
+      const data = await fetchJSON(url);
+      if (data.code !== "Ok" || !data.routes?.length) {
+        throw new Error("No route found between \"" + a.name + "\" and \"" + b.name + "\".");
+      }
+      const r = data.routes[0];
+      totalM += r.distance; totalS += r.duration;
+      r.geometry.coordinates.forEach(c => allCoords.push(c));
+      r.legs[0].steps.forEach(st => allSteps.push({ instr: instruction(st), dist: st.distance, loc: st.maneuver?.location }));
+    }
+    routes = [{ coords: allCoords, distM: totalM, durS: totalS, steps: allSteps }];
+  }
+  state.routes = routes;
+  state.selected = 0;
+  renderRoutes(state.routes.length > 1 ? "Up to 3 alternatives shown for two-stop routes (OSRM)." : "");
+}
+
+/* ---- OpenRouteService (free key): avoid tollways/ferries + alternatives ---- */
+async function planORS(key, av){
+  const profile = ORS[state.mode === "transit" ? "foot" : state.mode];
+  const body = { coordinates: state.stops.map(s => [s.lon, s.lat]), instructions: true };
+  if (state.stops.length === 2) {
+    body.alternative_routes = { target_count: 3, weight_factor: 1.8, share_factor: 0.6 };
+  }
+  const warnings = [];
+  if (av.toll || av.ferry) {
+    const feats = [];
+    if (av.toll) {
+      if (profile === "driving-car") feats.push("tollways");
+      else warnings.push("Toll avoidance only applies to car routing.");
+    }
+    if (av.ferry) feats.push("ferries");
+    if (feats.length) body.options = { avoid_features: feats };
+  }
+  if (av.unpaved) warnings.push("Unpaved-road avoidance is not offered by any free routing API; the route may still use unpaved segments.");
+  const data = await fetchJSON("https://api.openrouteservice.org/v2/directions/" + profile + "/geojson", {
+    method: "POST",
+    headers: { "Authorization": key, "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  if (!data.features?.length) throw new Error("OpenRouteService returned no route.");
+  const routes = data.features.map(f => ({
+    coords: f.geometry.coordinates,
+    distM: f.properties.summary.distance,
+    durS: f.properties.summary.duration,
+    steps: (f.properties.segments || []).flatMap(seg =>
+      (seg.steps || []).map(st => ({ instr: st.instruction || "Continue", dist: st.distance, loc: st.location })))
+  }));
+  state.routes = routes;
+  state.selected = 0;
+  renderRoutes(warnings.join(" ") || "");
+}
+
+function instruction(step){
+  const m = step.maneuver || {};
+  const roads = (step.name ? " on " + step.name : "");
+  const t = m.type || "";
+  const mod = m.modifier ? " " + m.modifier : "";
+  switch (t) {
+    case "depart":   return "Head out" + roads;
+    case "arrive":   return "Arrive at destination" + (m.location ? "" : "");
+    case "turn":     return "Turn " + mod + roads;
+    case "new name": return "Continue" + roads;
+    case "continue": return "Continue " + mod + roads;
+    case "merge":    return "Merge " + mod + roads;
+    case "on ramp":  return "Take the ramp" + roads;
+    case "off ramp": return "Take the exit" + roads;
+    case "fork":     return "Take the fork " + mod + roads;
+    case "end of road": return "At the end of the road, turn " + mod + roads;
+    case "roundabout": case "rotary": return "At the roundabout, take exit " + (m.exit || "?") + roads;
+    default:         return (t ? t[0].toUpperCase() + t.slice(1) : "Continue") + roads;
+  }
+}
+
+function routeColor(){
+  return state.mode === "foot" ? "#16a34a" : state.mode === "bike" ? "#2563eb" : "#0ea5e9";
+}
+function renderRoutes(warnMsg){
+  warnMsg = warnMsg || "";
+  state.lines.forEach(l => map.removeLayer(l)); state.lines = [];
+  // draw all alternatives: selected in color, others grey dashed
+  state.routes.forEach((r, i) => {
+    const line = L.polyline(r.coords.map(c => [c[1], c[0]]), i === state.selected
+      ? { color: routeColor(), weight: 5, opacity: .9 }
+      : { color: "#9aa4b2", weight: 4, opacity: .55, dashArray: "8 8" }).addTo(map);
+    state.lines.push(line);
+  });
+  map.fitBounds(state.lines[state.selected].getBounds().pad(0.05));
+  // stop markers
+  state.markers.forEach(m => map.removeLayer(m)); state.markers = [];
+  const n = state.stops.length;
+  state.stops.forEach((s, i) => {
+    const label = i === 0 ? "Start" : (i === n-1 ? "Destination" : "Stop " + i);
+    const col = i === 0 ? "#16a34a" : (i === n-1 ? "#dc2626" : "#2563eb");
+    state.markers.push(L.circleMarker([s.lat, s.lon], { radius: 9, color: "#fff", weight: 2.5, fillColor: col, fillOpacity: 1 })
+      .addTo(map).bindPopup(PIN_POP(label, s)));
+  });
+  // alternative cards
+  const alt = $("altRoutes"); alt.innerHTML = "";
+  if (state.routes.length > 1) {
+    const fastest = state.routes.reduce((a, b) => a.durS <= b.durS ? a : b);
+    state.routes.forEach((r, i) => {
+      const card = document.createElement("button");
+      card.className = "altCard" + (i === state.selected ? " on" : "");
+      const dS = Math.max(0, Math.round(r.durS - fastest.durS));
+      card.innerHTML = '<div class="top"><span class="rname"></span><span class="badge"></span></div>' +
+        '<div class="stats"></div><div class="delta"></div>';
+      card.querySelector(".rname").textContent = "Route " + (i+1);
+      const b = card.querySelector(".badge");
+      b.textContent = r === fastest ? "Fastest" : "Alternative";
+      if (r !== fastest) b.classList.add("alt");
+      card.querySelector(".stats").textContent = fmtDist(r.distM) + " · " + fmtDur(r.durS) + " · arrives " + fmtETA(r.durS);
+      card.querySelector(".delta").textContent =
+        r === fastest ? "Best estimated time" : "+" + fmtDur(dS) + " vs fastest route";
+      card.addEventListener("click", () => { state.selected = i; renderRoutes(warnMsg); });
+      alt.appendChild(card);
+    });
+    alt.style.display = "flex";
+  } else alt.style.display = "none";
+  // warning
+  if (warnMsg) { $("warn").textContent = "⚠ " + warnMsg; $("warn").style.display = "block"; }
+  else $("warn").style.display = "none";
+  updateRouteUI();
+}
+function updateRouteUI(){
+  const sel = state.routes[state.selected];
+  state.route = sel; // used by GPX export & elevation
+  // summary
+  $("summary").style.display = "block";
+  $("sDist").textContent = fmtDist(sel.distM);
+  $("sTime").textContent = (state.mode === "transit" ? "~" : "") + fmtDur(sel.durS);
+  $("sArr").textContent = fmtETA(sel.durS);
+  // directions
+  const ol = $("steps"); ol.innerHTML = "";
+  sel.steps.forEach((s, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = '<span class="n">' + (i+1) + '.</span><span class="instr"></span>';
+    li.querySelector(".instr").innerHTML = "<b></b> <span style='color:var(--muted)'></span>";
+    li.querySelector("b").textContent = s.instr;
+    li.querySelector("span:last-child").textContent = s.dist > 0 ? "(" + fmtDist(s.dist) + ")" : "";
+    ol.appendChild(li);
+  });
+  $("dirWrap").style.display = "block";
+  // elevation (skip if route is short)
+  if (sel.distM >= 300) loadElevation(sel.coords); else $("elevWrap").style.display = "none";
+}
+
+/* ---------- drive mode (navigation) ---------- */
+const nav = { active:false, watchId:null, posMk:null, cum:null, totalDist:0, stepIdx:null, lastIdx:0, announced:new Set(), offCount:0, bearing:null, lastMe:null };
+const NAV_ARROW_SVG = '<svg width="44" height="44" viewBox="0 0 44 44">' +
+  '<circle cx="22" cy="22" r="16" fill="#2563eb" stroke="#fff" stroke-width="3"/>' +
+  '<path d="M22 11 L29 26 L22 23 L15 26 Z" fill="#fff"/></svg>';
+function navMarker(){
+  return L.marker([0, 0], {
+    icon: L.divIcon({ className: "navArrowWrap", html: '<div id="navArrowInner">' + NAV_ARROW_SVG + "</div>", iconSize: [44, 44], iconAnchor: [22, 22] }),
+    zIndexOffset: 2000, keyboard: false
+  });
+}
+function bearingDeg(from, to){ // [lon,lat] → degrees, 0 = north, clockwise
+  const dLat = (to[1]-from[1]) * Math.PI/180, dLon = (to[0]-from[0]) * Math.PI/180;
+  const la = (from[1]+to[1]) * Math.PI/360;
+  const x = dLon * Math.cos(la), y = dLat;
+  return (Math.atan2(x, y) * 180/Math.PI + 360) % 360;
+}
+function haversine(a, b){ // [lon,lat]
+  const R = 6371000, dLat = (b[1]-a[1]) * Math.PI/180, dLon = (b[0]-a[0]) * Math.PI/180;
+  const la = (a[1]+b[1]) * Math.PI/360, x = dLon * Math.cos(la);
+  return Math.sqrt(x*x + dLat*dLat) * R;
+}
+function nearestIdx(c, ll, from){
+  let bi = from || 0, bd = Infinity;
+  for (let i = from || 0; i < c.length; i++){
+    const d = haversine(c[i], ll);
+    if (d < bd) { bd = d; bi = i; }
+  }
+  return bi;
+}
+function speak(t){
+  try {
+    const u = new SpeechSynthesisUtterance(t);
+    u.rate = 1; speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function buildNavData(){
+  const c = state.route.coords;
+  nav.cum = [0]; nav.totalDist = 0;
+  for (let i = 1; i < c.length; i++){
+    nav.totalDist += haversine(c[i-1], c[i]);
+    nav.cum.push(nav.totalDist);
+  }
+  nav.stepIdx = state.route.steps.map(s => s.loc ? nearestIdx(c, s.loc) : -1);
+  nav.lastIdx = 0;
+}
+function navStart(){
+  if (!state.route) { showErr("Plan a route first."); return; }
+  if (!navigator.geolocation) { showErr("This browser does not support geolocation."); return; }
+  buildNavData();
+  nav.active = true; nav.announced = new Set(); nav.offCount = 0;
+  $("navBtn").textContent = "⏹ Stop drive mode";
+  $("navBanner").style.display = "flex";
+  hideErr();
+  map.setZoom(16);
+  speak("Navigation started.");
+  nav.watchId = navigator.geolocation.watchPosition(navOnPos,
+    e => { showErr("Location failed: " + e.message); navStop(); },
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 });
+}
+function navStop(){
+  nav.active = false;
+  if (nav.watchId !== null) navigator.geolocation.clearWatch(nav.watchId);
+  nav.watchId = null;
+  if (nav.posMk) { map.removeLayer(nav.posMk); nav.posMk = null; }
+  $("navBanner").style.display = "none";
+  $("navBtn").textContent = "🚗 Start drive mode";
+}
+$("navBtn").addEventListener("click", () => nav.active ? navStop() : navStart());
+$("navExit").addEventListener("click", navStop);
+
+async function navReroute(lon, lat){
+  speak("Recalculating route.");
+  const dest = state.stops[state.stops.length - 1];
+  const profile = state.mode === "transit" ? "foot" : state.mode;
+  try {
+    const url = OSRM[profile] + "/route/v1/" + profile + "/" + lon.toFixed(6) + "," + lat.toFixed(6) + ";" +
+      dest.lon.toFixed(6) + "," + dest.lat.toFixed(6) + "?overview=full&geometries=geojson&steps=true";
+    const data = await fetchJSON(url);
+    if (data.code !== "Ok" || !data.routes?.length) throw new Error("no route");
+    const r = data.routes[0];
+    state.routes = [{ coords: r.geometry.coordinates, distM: r.distance, durS: r.duration,
+      steps: (r.legs[0].steps || []).map(st => ({ instr: instruction(st), dist: st.distance, loc: st.maneuver?.location })) }];
+    state.selected = 0;
+    renderRoutes("");
+    buildNavData();
+    nav.announced = new Set(); nav.offCount = 0;
+  } catch (e) {
+    showErr("Re-routing failed — check your connection.");
+  }
+}
+function navOnPos(pos){
+  if (!nav.active || !state.route) return;
+  const lat = pos.coords.latitude, lon = pos.coords.longitude;
+  const me = [lon, lat];
+  if (!nav.posMk) { nav.posMk = navMarker().addTo(map); nav.posMk.setLatLng([lat, lon]); }
+  nav.posMk.setLatLng([lat, lon]);
+  // heading: prefer GPS course, else compute from movement
+  let hdg = null;
+  if (pos.coords.heading !== null && pos.coords.heading !== undefined && !isNaN(pos.coords.heading)) hdg = pos.coords.heading;
+  else if (nav.lastMe) {
+    const moved = haversine(nav.lastMe, me);
+    if (moved > 3) hdg = bearingDeg(nav.lastMe, me);
+  }
+  nav.lastMe = me;
+  if (hdg !== null) {
+    nav.bearing = hdg;
+    const inner = document.getElementById("navArrowInner");
+    if (inner) inner.style.transform = "rotate(" + Math.round(hdg) + "deg)";
+  }
+  map.panTo([lat, lon]);
+  const c = state.route.coords;
+  // snap to route: search forward from last position first
+  let bi = -1, bd = Infinity;
+  const from = Math.min(nav.lastIdx, c.length - 1);
+  for (let i = from; i < c.length; i++){
+    const d = haversine(c[i], me);
+    if (d < bd) { bd = d; bi = i; }
+    if (i > from + 500) break;
+  }
+  if (bd > 120) { bi = nearestIdx(c, me); bd = haversine(c[bi], me); } // full re-search
+  if (bd > 120) {
+    nav.offCount++;
+    if (nav.offCount >= 3) { nav.offCount = 0; navReroute(lon, lat); }
+    return;
+  }
+  nav.offCount = 0;
+  nav.lastIdx = bi;
+  const remaining = nav.totalDist - nav.cum[bi];
+  // next maneuver
+  let sj = -1;
+  for (let j = 0; j < nav.stepIdx.length; j++){
+    if (nav.stepIdx[j] > bi) { sj = j; break; }
+  }
+  const steps = state.route.steps;
+  if (sj === -1 || remaining < 40) {
+    $("navInstr").textContent = "You have arrived 🏁";
+    $("navDist").textContent = "";
+    $("navNext").textContent = "";
+    if (remaining < 40) { speak("You have arrived at your destination."); navStop(); }
+    return;
+  }
+  const distTo = Math.max(0, nav.cum[nav.stepIdx[sj]] - nav.cum[bi]);
+  $("navInstr").textContent = steps[sj].instr;
+  $("navDist").textContent = "In " + fmtDist(distTo);
+  $("navNext").textContent = (steps[sj+1] ? "Then: " + steps[sj+1].instr : "");
+  // spoken announcement once, ~250 m before the maneuver
+  if (distTo < 250 && !nav.announced.has(sj)) {
+    nav.announced.add(sj);
+    speak("In " + Math.round(distTo/50)*50 + " meters, " + steps[sj].instr);
+  }
+}
+
+/* ---------- elevation (Open-Meteo) ---------- */
+async function loadElevation(coords){
+  const wrap = $("elevWrap"); wrap.style.display = "none";
+  // sample down to <=100 points
+  const stride = Math.max(1, Math.ceil(coords.length / 100));
+  const pts = coords.filter((_, i) => i % stride === 0);
+  if (pts.length < 2) return;
+  const lats = pts.map(p => p[1].toFixed(5)).join(",");
+  const lons = pts.map(p => p[0].toFixed(5)).join(",");
+  try {
+    const res = await fetch("https://api.open-meteo.com/v1/elevation?latitude=" + lats + "&longitude=" + lons);
+    const data = await res.json();
+    const elevs = data.elevation;
+    if (!Array.isArray(elevs)) return;
+    drawElevation(elevs);
+  } catch (e) { /* silent: elevation is optional */ }
+}
+function drawElevation(elevs){
+  const svg = $("elevChart"); svg.innerHTML = "";
+  const W = 340, H = 90, pad = 4;
+  const min = Math.min(...elevs), max = Math.max(...elevs);
+  const span = Math.max(max - min, 1);
+  const x = i => pad + (i / (elevs.length - 1)) * (W - 2*pad);
+  const y = e => H - pad - ((e - min) / span) * (H - 2*pad - 8) - 4;
+  let path = "M" + x(0).toFixed(1) + "," + y(elevs[0]).toFixed(1);
+  for (let i = 1; i < elevs.length; i++) path += " L" + x(i).toFixed(1) + "," + y(elevs[i]).toFixed(1);
+  // area
+  const area = path + " L" + x(elevs.length-1).toFixed(1) + "," + (H-pad) + " L" + pad + "," + (H-pad) + " Z";
+  svg.innerHTML =
+    '<path d="' + area + '" fill="rgba(37,99,235,.12)"/>' +
+    '<path d="' + path + '" fill="none" stroke="#2563eb" stroke-width="1.6"/>';
+  const gain = cumGain(elevs);
+  $("elevStats").innerHTML =
+    "min <b>" + Math.round(min) + " m</b> · max <b>" + Math.round(max) + " m</b> · ascent <b>+" + Math.round(gain) + " m</b>";
+  $("elevWrap").style.display = "block";
+}
+function cumGain(e){
+  let g = 0;
+  for (let i = 1; i < e.length; i++) if (e[i] > e[i-1]) g += e[i] - e[i-1];
+  return g;
+}
+
+/* ---------- GPX export ---------- */
+$("gpx").addEventListener("click", () => {
+  if (!state.route) return;
+  const pts = state.route.coords.map(c =>
+    "  <trkpt lat=\"" + c[1] + "\" lon=\"" + c[0] + "\"></trkpt>").join("\n");
+  const gpx = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<gpx version="1.1" creator="Panex Route Planner" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+    "<trk><name>" + escapeXml(state.stops.map(s => s.name).join(" → ")) + "</name>\n" +
+    "<trkseg>\n" + pts + "\n</trkseg></trk>\n</gpx>";
+  const a = $("gpex");
+  a.href = URL.createObjectURL(new Blob([gpx], { type: "application/gpx+xml" }));
+  a.download = "route.gpx";
+  a.click();
+});
+function escapeXml(s){
+  return s.replace(/[<>&'"]/g, c => ({ "<":"&lt;", ">":"&gt;", "&":"&amp;", "'":"&apos;", '"':"&quot;" }[c]));
+}
+</script>
+<script>
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js").catch(function(){});
+}
+</script>
+</body>
+</html>
