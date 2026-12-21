@@ -9,7 +9,6 @@ A free, open-source route planner PWA built with vanilla HTML/JS/CSS and Leaflet
 - **Search** any place via Nominatim (OpenStreetMap)
 - **Multi-stop routes** (up to 12 stops) via OSRM — car, cycling, walking
 - **Alternative routes** (up to 3) for two-stop trips
-- **Avoid tolls/ferries** via OpenRouteService (free tier, bring your own key)
 - **Elevation profile** via Open-Meteo
 - **Turn-by-turn** directions with GPX export
 - **Drive mode** with GPS navigation:
@@ -73,12 +72,11 @@ python -m http.server 8000
 
 | Service | Used for | Free tier | How to get |
 |---------|----------|-----------|------------|
-| [OpenRouteService](https://openrouteservice.org/dev/#/signup) | Avoid tolls/ferries, more alternatives | 2,000 req/day | Sign up → paste key in app |
 | Nominatim | Place search | 1 req/s | No key needed |
 | OSRM (routing.openstreetmap.de) | Routing | Fair use | No key needed |
 | Open-Meteo | Elevation | 10,000 req/day | No key needed |
 
-All keys are **user-pasted** and stored **only in your browser's localStorage**. Nothing is hardcoded or sent to a server.
+No API keys required. Everything runs on free public services.
 
 ## Project structure
 
@@ -122,7 +120,6 @@ route-planner/
 
 - **No accounts, no tracking, no analytics.**
 - Saved routes and settings live in your browser's `localStorage` only.
-- API keys you paste are stored locally and sent only to their respective services.
 - Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
 
 ## Backlog / future ideas
