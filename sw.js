@@ -1,12 +1,16 @@
 // Route Planner service worker: cache the app shell for instant startup.
 // API/map/routing requests always go to the network (they need live data).
-const CACHE = "route-planner-v1";
+const CACHE = "route-planner-v2";
 const SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
-  "./icons/icon-512.png"
+  "./icons/icon-512.png",
+  "./icons/icon-maskable-192.png",
+  "./icons/icon-maskable-512.png",
+  "./icons/apple-touch-icon.png",
+  "./icons/favicon-32.png"
 ];
 
 self.addEventListener("install", e => {
