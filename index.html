@@ -844,7 +844,10 @@ $("placeSave").addEventListener("click", () => {
 
 /* ---------- category quick-search (POIs near me) ---------- */
 document.querySelectorAll(".chip").forEach(chip => {
-  chip.addEventListener("click", () => searchCategory(chip.dataset.cat));
+  chip.addEventListener("click", () => {
+    $("sidebar").classList.remove("collapsed");
+    searchCategory(chip.dataset.cat);
+  });
 });
 
 // Track POI markers on the map from category searches
@@ -862,10 +865,10 @@ const CATEGORY_COLORS = {
 };
 
 async function searchCategory(category){
-  // Get search center: user location if available, else map center
+  // Use map center (where the user is looking) first, GPS as fallback
   let lat, lon;
-  if (nav.lastMe) { lon = nav.lastMe[0]; lat = nav.lastMe[1]; }
-  else if (map) { const c = map.getCenter(); lat = c.lat; lon = c.lng; }
+  if (map) { const c = map.getCenter(); lat = c.lat; lon = c.lng; }
+  else if (nav.lastMe) { lon = nav.lastMe[0]; lat = nav.lastMe[1]; }
   else { toast("Move the map to your area first"); return; }
 
   // Clear previous category pins
