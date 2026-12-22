@@ -127,7 +127,9 @@
   #placeCategory { font-size:13px; color:var(--accent); font-weight:600; margin-top:4px; text-transform:capitalize; }
   #placeAddress { font-size:12.5px; color:var(--muted); margin-top:6px; line-height:1.45; }
   #placeSummary { font-size:13px; color:var(--ink); margin-top:12px; line-height:1.55; padding-top:12px; border-top:1px solid var(--line); }
-  #placeSummary .src { display:block; font-size:11px; color:var(--muted); margin-top:6px; }
+  #placeSummary[style*="cursor: pointer"] { transition:background .15s; border-radius:var(--radius-sm); padding:10px; margin-left:-10px; margin-right:-10px; }
+  #placeSummary[style*="cursor: pointer"]:hover { background:var(--accent-light); }
+  #placeSummary .src { display:block; font-size:11px; color:var(--accent); margin-top:6px; font-weight:600; }
   #placeActions { padding:8px 20px 20px; display:flex; flex-direction:column; gap:8px; }
   #placeActions .btn { width:100%; }
   #placeActions .btnRow { display:flex; gap:8px; }
@@ -683,6 +685,7 @@ function hidePlaceDetail(){
   $("plannerContent").style.display = "block";
   $("placeDetail").style.display = "none";
   $("placeDetail").classList.remove("active");
+  $("placeSummary").onclick = null;
 }
 function formatCategory(cat, type){
   const labels = {
@@ -730,9 +733,15 @@ async function fetchWikipediaData(placeName){
       el.appendChild(document.createTextNode(text));
       const src = document.createElement("span");
       src.className = "src";
-      src.textContent = "— Wikipedia";
+      src.textContent = "— Wikipedia ↗";
       el.appendChild(src);
       el.style.display = "block";
+      el.style.cursor = "pointer";
+      el.title = "Read full article on Wikipedia";
+      // Store Wikipedia URL and make clickable
+      const wikiUrl = summary.content_urls?.desktop?.page ||
+        ("https://en.wikipedia.org/wiki/" + encodeURIComponent(pageTitle.replace(/ /g, "_")));
+      el.onclick = () => window.open(wikiUrl, "_blank", "noopener");
     }
 
     // Use Wikipedia page image if available (usually better than Commons search)
