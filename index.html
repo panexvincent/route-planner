@@ -44,8 +44,7 @@
   .scroll { overflow-y:auto; flex:1; min-height:0; -webkit-overflow-scrolling:touch; border-radius:0 0 var(--radius-lg) var(--radius-lg); }
 
   /* search dropdown — overlays below header, visible even when collapsed */
-  #searchDropdown { display:none; visibility:hidden; position:absolute; top:100%; left:0; right:0; z-index:1001; background:var(--panel); border:1px solid var(--line); border-top:none; border-radius:0 0 var(--radius-lg) var(--radius-lg); box-shadow:var(--shadow-lg); max-height:320px; overflow-y:auto; }
-  #searchDropdown.open { display:block; visibility:visible; }
+  #searchDropdown { position:absolute; top:100%; left:0; right:0; z-index:1001; background:var(--panel); border:1px solid var(--line); border-top:none; border-radius:0 0 var(--radius-lg) var(--radius-lg); box-shadow:var(--shadow-lg); max-height:320px; overflow-y:auto; }
 
   /* search — inline in purple header */
   #searchRow { display:flex; gap:8px; align-items:center; flex:1; min-width:0; }
@@ -233,7 +232,7 @@
         </div>
         <span class="chev">▾</span>
       </div>
-      <div id="searchDropdown">
+      <div id="searchDropdown" style="display:none;">
         <ul id="results"></ul>
         <div id="searchStatus"></div>
         <div class="hint" id="locStatus" style="display:none"></div>
@@ -616,11 +615,15 @@ $("navRotate").addEventListener("click", () => {
 /* ---------- search (Nominatim) ---------- */
 let searchTimer = null;
 function openDropdown(){
-  $("searchDropdown").classList.add("open");
+  const dd = $("searchDropdown");
+  dd.style.display = "block";
+  dd.classList.add("open");
   $("brandHead").classList.add("dropdown-open");
 }
 function closeDropdown(){
-  $("searchDropdown").classList.remove("open");
+  const dd = $("searchDropdown");
+  dd.style.display = "none";
+  dd.classList.remove("open");
   $("brandHead").classList.remove("dropdown-open");
 }
 // Close dropdown when clicking outside the sidebar
