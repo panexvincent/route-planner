@@ -117,6 +117,20 @@
   .altCard .delta { font-size:11.5px; color:var(--muted); }
   #warn { display:none; font-size:12px; color:#8a6d1f; margin-top:8px; }
 
+  /* ---------- place detail view ---------- */
+  #placeDetail { display:none; flex-direction:column; }
+  #placeDetail.active { display:flex; }
+  #placePhoto { width:100%; height:200px; background:var(--accent-gradient); background-size:cover; background-position:center; position:relative; flex:none; }
+  #placePhoto::after { content:''; position:absolute; inset:0; background:linear-gradient(to bottom, transparent 60%, rgba(0,0,0,.3)); }
+  #placeInfo { padding:18px 20px 12px; }
+  #placeName { font-size:22px; font-weight:800; letter-spacing:-.02em; color:var(--ink); line-height:1.2; }
+  #placeCategory { font-size:13px; color:var(--accent); font-weight:600; margin-top:4px; text-transform:capitalize; }
+  #placeAddress { font-size:12.5px; color:var(--muted); margin-top:6px; line-height:1.45; }
+  #placeActions { padding:8px 20px 20px; display:flex; flex-direction:column; gap:8px; }
+  #placeActions .btn { width:100%; }
+  #placeActions .btnRow { display:flex; gap:8px; }
+  #placeActions .btnRow .btn { flex:1; }
+
   /* ---------- saved routes ---------- */
   #savedWrap { padding:12px 20px 8px; display:none; }
   #savedList { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
@@ -202,6 +216,10 @@
           </div>
           <button id="myLoc" title="Use my current location">📍</button>
         </div>
+        <div id="placeHeader" style="display:none; align-items:center; gap:10px; flex:1; min-width:0;">
+          <button id="placeBack" title="Back to search" style="background:none; border:none; color:#fff; font-size:20px; cursor:pointer; padding:4px 8px; flex:none;">←</button>
+          <span id="placeHeaderName" style="color:#fff; font-weight:700; font-size:16px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></span>
+        </div>
         <span class="chev">▾</span>
       </div>
       <div id="searchDropdown">
@@ -211,6 +229,22 @@
       </div>
     </div>
     <div class="scroll">
+      <!-- Place detail view (shown when a search result is selected) -->
+      <div id="placeDetail" style="display:none">
+        <div id="placePhoto"></div>
+        <div id="placeInfo">
+          <div id="placeName"></div>
+          <div id="placeCategory"></div>
+          <div id="placeAddress"></div>
+        </div>
+        <div id="placeActions">
+          <button class="btn btnPrimary" id="placeStart">🚗 Start here</button>
+          <button class="btn btnPrimary" id="placeGo">🏁 Go here</button>
+          <button class="btn btnGhost" id="placeSave">💾 Save place</button>
+        </div>
+      </div>
+      <!-- Normal planner content -->
+      <div id="plannerContent">
       <div id="stopsWrap">
         <div class="lbl">Your stops</div>
         <ul id="stops"></ul>
@@ -259,6 +293,7 @@
         </div>
         <input type="file" id="importFile" accept=".json" style="display:none" />
       </div>
+      </div><!-- /plannerContent -->
     </div>
   </div>
 
@@ -592,7 +627,14 @@ async function doSearch(q){
       li.querySelector(".rname").textContent = parts[0];
       li.querySelector(".rdetail").textContent = parts.slice(1).join(", ");
       li.addEventListener("click", () => {
-        addStop({ name: parts[0], sub: parts.slice(1,3).join(", "), lat: +r.lat, lon: +r.lon });
+        showPlaceDetail({
+          name: parts[0],
+          sub: parts.slice(1,3).join(", "),
+          fullName: r.display_name || "",
+          lat: +r.lat, lon: +r.lon,
+          category: r.category || r.type || "",
+          type: r.type || ""
+        });
         closeDropdown(); $("search").value = "";
         $("searchClear").style.display = "none"; $("searchStatus").textContent = "";
       });
@@ -604,6 +646,99 @@ async function doSearch(q){
     openDropdown();
   }
 }
+
+/* ---------- place detail view ---------- */
+let currentPlace = null;
+function showPlaceDetail(place){
+  currentPlace = place;
+  // Switch header to place mode
+  $("searchRow").style.display = "none";
+  $("placeHeader").style.display = "flex";
+  $("placeHeaderName").textContent = place.name;
+  // Switch content to place detail
+  $("plannerContent").style.display = "none";
+  $("placeDetail").style.display = "flex";
+  $("placeDetail").classList.add("active");
+  // Populate info
+  $("placeName").textContent = place.name;
+  $("placeCategory").textContent = formatCategory(place.category, place.type);
+  $("placeAddress").textContent = place.fullName || place.sub || "";
+  // Set photo (Wikimedia Commons, async)
+  $("placePhoto").style.backgroundImage = "none";
+  fetchPlacePhoto(place.name);
+  // Pan map to place
+  if (map) map.setView([place.lat, place.lon], 14);
+  // Expand sidebar if collapsed
+  $("sidebar").classList.remove("collapsed");
+}
+function hidePlaceDetail(){
+  currentPlace = null;
+  $("searchRow").style.display = "flex";
+  $("placeHeader").style.display = "none";
+  $("plannerContent").style.display = "block";
+  $("placeDetail").style.display = "none";
+  $("placeDetail").classList.remove("active");
+}
+function formatCategory(cat, type){
+  const labels = {
+    "boundary": "Administrative area", "place": "Place", "highway": "Road",
+    "amenity": "Amenity", "shop": "Shop", "tourism": "Attraction",
+    "leisure": "Leisure", "building": "Building", "natural": "Natural feature",
+    "railway": "Railway station", "aeroway": "Airport", "landuse": "Area"
+  };
+  if (type && labels[type]) return labels[type];
+  if (cat && labels[cat]) return labels[cat];
+  return (type || cat || "Place").replace(/_/g, " ");
+}
+async function fetchPlacePhoto(placeName){
+  try {
+    // Search Wikimedia Commons for a photo of this place
+    const q = encodeURIComponent(placeName + " filetype:bitmap");
+    const url = "https://commons.wikimedia.org/w/api.php?action=query&generator=search" +
+      "&gsrsearch=" + q + "&gsrnamespace=6&gsrlimit=3" +
+      "&prop=imageinfo&iiprop=url&iiurlwidth=600&format=json&origin=*";
+    const res = await fetch(url);
+    const data = await res.json();
+    const pages = data?.query?.pages;
+    if (!pages) return;
+    // Find first result with an image URL
+    for (const key of Object.keys(pages)) {
+      const page = pages[key];
+      const thumb = page.imageinfo?.[0]?.thumburl;
+      if (thumb) {
+        // Only set if still showing the same place
+        if (currentPlace && currentPlace.name === placeName) {
+          $("placePhoto").style.backgroundImage = "url('" + thumb + "')";
+        }
+        return;
+      }
+    }
+  } catch (e) { /* photo is optional — gradient fallback remains */ }
+}
+$("placeBack").addEventListener("click", hidePlaceDetail);
+$("placeStart").addEventListener("click", () => {
+  if (!currentPlace) return;
+  // Set as first stop (start)
+  state.stops.unshift({ name: currentPlace.name, sub: currentPlace.sub, lat: currentPlace.lat, lon: currentPlace.lon });
+  renderStops();
+  hidePlaceDetail();
+  toast("Added as start point");
+});
+$("placeGo").addEventListener("click", () => {
+  if (!currentPlace) return;
+  // Set as last stop (destination)
+  state.stops.push({ name: currentPlace.name, sub: currentPlace.sub, lat: currentPlace.lat, lon: currentPlace.lon });
+  renderStops();
+  hidePlaceDetail();
+  toast("Added as destination");
+});
+$("placeSave").addEventListener("click", () => {
+  if (!currentPlace) return;
+  state.stops.push({ name: currentPlace.name, sub: currentPlace.sub, lat: currentPlace.lat, lon: currentPlace.lon });
+  renderStops();
+  hidePlaceDetail();
+  toast("Place added to stops");
+});
 
 /* ---------- my location (GPS) ---------- */
 $("myLoc").addEventListener("click", () => {
@@ -681,8 +816,8 @@ $("clear").addEventListener("click", () => {
   state.stops = []; renderStops(); clearRoute(); showSearch(true);
 });
 $("brand").addEventListener("click", e => {
-  // Don't collapse when clicking search input, pin button, or clear button
-  if (e.target.closest("#searchRow")) return;
+  // Don't collapse when clicking search input, pin button, back button, or clear button
+  if (e.target.closest("#searchRow") || e.target.closest("#placeHeader")) return;
   $("sidebar").classList.toggle("collapsed");
 });
 
