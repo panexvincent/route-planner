@@ -1512,6 +1512,25 @@ showSearch(true);
 document.querySelectorAll(".mode").forEach(x => x.classList.toggle("on", x.dataset.mode === state.mode));
 $("modeHint").textContent = MODE_HINT[state.mode] || "";
 
+/* ---------- center map on user location on load ---------- */
+if (map && navigator.geolocation) {
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      const lat = pos.coords.latitude, lon = pos.coords.longitude;
+      map.setView([lat, lon], 15);
+      // Store for category searches
+      nav.lastMe = [lon, lat];
+      // Add a subtle location marker
+      L.circleMarker([lat, lon], {
+        radius: 8, color: "#fff", weight: 2.5,
+        fillColor: "#2563eb", fillOpacity: 1
+      }).addTo(map).bindPopup("<b>You are here</b>");
+    },
+    () => { /* permission denied or unavailable — keep default view */ },
+    { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+  );
+}
+
 </script>
 <script>
 if ("serviceWorker" in navigator && location.protocol === "https:") {
