@@ -216,7 +216,7 @@
 </head>
 <body>
 <div id="app">
-  <div id="sidebar">
+  <div id="sidebar" class="collapsed">
     <div id="brandHead">
       <div id="brand">
         <div id="searchRow">
@@ -630,7 +630,11 @@ function closeDropdown(){
 document.addEventListener("click", e => {
   if (!e.target.closest("#sidebar")) closeDropdown();
 });
+$("search").addEventListener("focus", () => {
+  $("sidebar").classList.remove("collapsed");
+});
 $("search").addEventListener("input", e => {
+  $("sidebar").classList.remove("collapsed");
   const q = e.target.value.trim();
   $("searchClear").style.display = q ? "block" : "none";
   clearTimeout(searchTimer);
@@ -978,10 +982,10 @@ $("myLoc").addEventListener("click", () => {
 
 /* ---------- stops list ---------- */
 function pinClass(i, n){ return i === 0 ? "start" : (i === n-1 ? "end" : "mid"); }
-function showSearch(show){
+function showSearch(show, focus){
   $("addStopBtn").style.display = show ? "none" : "block";
   $("stopsWrap").style.display = (show && !state.stops.length) ? "none" : "block";
-  if (show) $("search").focus();
+  if (show && focus !== false) $("search").focus();
 }
 $("addStopBtn").addEventListener("click", () => showSearch(true));
 function addStop(s){
@@ -1564,7 +1568,7 @@ function escapeXml(s){
 /* ---------- init ---------- */
 loadSettings();
 renderSaved();
-showSearch(true);
+showSearch(true, false);
 // Ensure dropdown is closed on page load
 closeDropdown();
 document.querySelectorAll(".mode").forEach(x => x.classList.toggle("on", x.dataset.mode === state.mode));
