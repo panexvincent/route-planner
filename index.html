@@ -888,7 +888,7 @@ const nav = {
   active:false, watchId:null, posMk:null, cum:null, totalDist:0,
   stepIdx:null, lastIdx:0, announced:new Set(), offCount:0,
   bearing:null, lastMe:null, muted:false, lastSpoken:"",
-  wakeLock:null
+  wakeLock:null, traveledLine:null, remainingLine:null
 };
 const NAV_ARROW_SVG = '<svg width="44" height="44" viewBox="0 0 44 44">' +
   '<circle cx="22" cy="22" r="16" fill="#2563eb" stroke="#fff" stroke-width="3"/>' +
@@ -918,6 +918,31 @@ function nearestIdx(c, ll, from){
     if (d < bd) { bd = d; bi = i; }
   }
   return bi;
+}
+
+/* ---------- traveled/remaining route split (fade passed portion) ---------- */
+function setupNavLines(){
+  if (!map || !state.route) return;
+  // Hide original route polylines
+  state.lines.forEach(l => map.removeLayer(l));
+  const latlngs = state.route.coords.map(c => [c[1], c[0]]);
+  // Traveled portion: faded grey, thinner
+  nav.traveledLine = L.polyline([], { color: "#b0b0b8", weight: 4, opacity: 0.35 }).addTo(map);
+  // Remaining portion: full route color
+  nav.remainingLine = L.polyline(latlngs, { color: routeColor(), weight: 5, opacity: 0.9 }).addTo(map);
+  updateNavLines(0);
+}
+function updateNavLines(bi){
+  if (!nav.traveledLine || !nav.remainingLine || !state.route) return;
+  const latlngs = state.route.coords.map(c => [c[1], c[0]]);
+  nav.traveledLine.setLatLngs(latlngs.slice(0, bi + 1));
+  nav.remainingLine.setLatLngs(latlngs.slice(bi));
+}
+function teardownNavLines(){
+  if (nav.traveledLine && map) { map.removeLayer(nav.traveledLine); nav.traveledLine = null; }
+  if (nav.remainingLine && map) { map.removeLayer(nav.remainingLine); nav.remainingLine = null; }
+  // Restore original route polylines
+  if (map) state.lines.forEach(l => map.addLayer(l));
 }
 
 /* ---------- voice (speechSynthesis) with Android Chrome fix ---------- */
@@ -983,6 +1008,7 @@ function navStart(){
   buildNavData();
   nav.active = true; nav.announced = new Set(); nav.offCount = 0;
   nav.muted = false; nav.lastSpoken = "";
+  setupNavLines();
   $("navMute").textContent = "🔊"; $("navMute").classList.remove("active");
   $("navBtn").textContent = "⏹ Stop drive mode";
   $("navBanner").style.display = "flex";
@@ -1005,6 +1031,7 @@ function navStop(){
   if (nav.watchId !== null) navigator.geolocation.clearWatch(nav.watchId);
   nav.watchId = null;
   if (nav.posMk && map) { map.removeLayer(nav.posMk); nav.posMk = null; }
+  teardownNavLines();
   $("navBanner").style.display = "none";
   $("navBtn").textContent = "🚗 Start drive mode";
   $("sidebar").style.display = "flex";
@@ -1033,6 +1060,7 @@ async function navReroute(lon, lat){
     state.selected = 0;
     renderRoutes("");
     buildNavData();
+    setupNavLines();
     nav.announced = new Set(); nav.offCount = 0;
     toast("Route recalculated");
   } catch (e) {
@@ -1079,6 +1107,7 @@ function navOnPos(pos){
   }
   nav.offCount = 0;
   nav.lastIdx = bi;
+  updateNavLines(bi);
   const remaining = nav.totalDist - nav.cum[bi];
 
   const fractionLeft = nav.totalDist > 0 ? remaining / nav.totalDist : 0;
