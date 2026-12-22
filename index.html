@@ -44,8 +44,8 @@
   .scroll { overflow-y:auto; flex:1; min-height:0; -webkit-overflow-scrolling:touch; border-radius:0 0 var(--radius-lg) var(--radius-lg); }
 
   /* search dropdown — overlays below header, visible even when collapsed */
-  #searchDropdown { display:none; position:absolute; top:100%; left:0; right:0; z-index:1001; background:var(--panel); border:1px solid var(--line); border-top:none; border-radius:0 0 var(--radius-lg) var(--radius-lg); box-shadow:var(--shadow-lg); max-height:320px; overflow-y:auto; }
-  #searchDropdown.open { display:block; }
+  #searchDropdown { display:none; visibility:hidden; position:absolute; top:100%; left:0; right:0; z-index:1001; background:var(--panel); border:1px solid var(--line); border-top:none; border-radius:0 0 var(--radius-lg) var(--radius-lg); box-shadow:var(--shadow-lg); max-height:320px; overflow-y:auto; }
+  #searchDropdown.open { display:block; visibility:visible; }
 
   /* search — inline in purple header */
   #searchRow { display:flex; gap:8px; align-items:center; flex:1; min-width:0; }
@@ -918,6 +918,11 @@ async function searchCategory(category){
         }).addTo(map);
         marker.bindPopup("<b>" + parts[0] + "</b><br>" + parts.slice(1, 2).join(", "));
         marker.on("click", () => {
+          // Hide all other category pins, keep only this one
+          categoryMarkers.forEach(m => {
+            if (m !== marker && map) map.removeLayer(m);
+          });
+          categoryMarkers = [marker];
           showPlaceDetail(placeData);
           closeDropdown();
         });
@@ -1350,6 +1355,7 @@ function navStart(){
   if (!state.route) { showErr("Plan a route first."); return; }
   if (!navigator.geolocation) { showErr("This browser does not support geolocation."); return; }
   buildNavData();
+  clearCategoryMarkers();
   nav.active = true; nav.announced = new Set(); nav.offCount = 0;
   nav.muted = false; nav.lastSpoken = "";
   setupNavLines();
@@ -1556,6 +1562,8 @@ function escapeXml(s){
 loadSettings();
 renderSaved();
 showSearch(true);
+// Ensure dropdown is closed on page load
+closeDropdown();
 document.querySelectorAll(".mode").forEach(x => x.classList.toggle("on", x.dataset.mode === state.mode));
 $("modeHint").textContent = MODE_HINT[state.mode] || "";
 
