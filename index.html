@@ -36,7 +36,8 @@
   /* ---------- floating panel ---------- */
   #sidebar { position:absolute; top:calc(16px + var(--safe-top)); left:calc(16px + var(--safe-left)); z-index:1000; width:400px; max-width:calc(100vw - 32px - var(--safe-left) - var(--safe-right)); max-height:calc(100vh - 32px - var(--safe-top) - var(--safe-bottom)); background:var(--panel); border:1px solid var(--line); border-radius:var(--radius-lg); display:flex; flex-direction:column; box-shadow:var(--shadow-lg); overflow:visible; }
   #sidebar.collapsed .scroll, #sidebar.collapsed #summary, #sidebar.collapsed #err { display:none; }
-  #brand { padding:12px 16px; display:flex; align-items:center; gap:10px; user-select:none; background:var(--accent-gradient); border-radius:var(--radius-lg) var(--radius-lg) 0 0; }
+  #brand { padding:12px 16px; display:flex; align-items:center; gap:10px; user-select:none; background:var(--accent-gradient); border-radius:var(--radius-lg); transition:border-radius .15s; }
+  #brandHead.dropdown-open #brand { border-radius:var(--radius-lg) var(--radius-lg) 0 0; }
   #brand .chev { color:rgba(255,255,255,.7); font-size:12px; transition:transform .2s; cursor:pointer; flex:none; padding:8px 4px; }
   #sidebar.collapsed #brand .chev { transform:rotate(180deg); }
   #brandHead { border-bottom:none; position:relative; }
@@ -116,6 +117,12 @@
   .altCard .stats { font-size:12.5px; color:var(--ink); font-weight:600; }
   .altCard .delta { font-size:11.5px; color:var(--muted); }
   #warn { display:none; font-size:12px; color:#8a6d1f; margin-top:8px; }
+
+  /* ---------- category quick-search chips ---------- */
+  #categoryChips { display:flex; gap:6px; flex-wrap:wrap; padding:14px 20px 4px; }
+  .chip { border:1.5px solid var(--line); background:#fff; border-radius:999px; padding:8px 14px; font-size:12.5px; font-family:inherit; font-weight:600; cursor:pointer; color:var(--ink); transition:all .15s; white-space:nowrap; min-height:38px; }
+  .chip:hover { border-color:var(--accent); background:var(--accent-light); color:var(--accent); }
+  .chip:active { transform:scale(.96); }
 
   /* ---------- place detail view ---------- */
   #placeDetail { display:none; flex-direction:column; }
@@ -250,6 +257,18 @@
       </div>
       <!-- Normal planner content -->
       <div id="plannerContent">
+      <div id="categoryChips">
+        <button class="chip" data-cat="supermarket">🛒 Market</button>
+        <button class="chip" data-cat="restaurant">🍽️ Food</button>
+        <button class="chip" data-cat="cafe">☕ Café</button>
+        <button class="chip" data-cat="bar">🍺 Bar</button>
+        <button class="chip" data-cat="museum">🖼️ Museum</button>
+        <button class="chip" data-cat="pharmacy">💊 Pharmacy</button>
+        <button class="chip" data-cat="hotel">🏨 Hotel</button>
+        <button class="chip" data-cat="park">🌳 Park</button>
+        <button class="chip" data-cat="atm">🏧 ATM</button>
+        <button class="chip" data-cat="hospital">🏥 Hospital</button>
+      </div>
       <div id="stopsWrap">
         <div class="lbl">Your stops</div>
         <ul id="stops"></ul>
@@ -596,8 +615,14 @@ $("navRotate").addEventListener("click", () => {
 
 /* ---------- search (Nominatim) ---------- */
 let searchTimer = null;
-function openDropdown(){ $("searchDropdown").classList.add("open"); }
-function closeDropdown(){ $("searchDropdown").classList.remove("open"); }
+function openDropdown(){
+  $("searchDropdown").classList.add("open");
+  $("brandHead").classList.add("dropdown-open");
+}
+function closeDropdown(){
+  $("searchDropdown").classList.remove("open");
+  $("brandHead").classList.remove("dropdown-open");
+}
 // Close dropdown when clicking outside the sidebar
 document.addEventListener("click", e => {
   if (!e.target.closest("#sidebar")) closeDropdown();
@@ -806,6 +831,63 @@ $("placeSave").addEventListener("click", () => {
   hidePlaceDetail();
   toast("Place added to stops");
 });
+
+/* ---------- category quick-search (POIs near me) ---------- */
+document.querySelectorAll(".chip").forEach(chip => {
+  chip.addEventListener("click", () => searchCategory(chip.dataset.cat));
+});
+async function searchCategory(category){
+  // Get search center: user location if available, else map center
+  let lat, lon;
+  if (nav.lastMe) { lon = nav.lastMe[0]; lat = nav.lastMe[1]; }
+  else if (map) { const c = map.getCenter(); lat = c.lat; lon = c.lng; }
+  else { toast("Move the map to your area first"); return; }
+
+  // Build a bounding box ~5km around the center
+  const delta = 0.05; // ~5km
+  const viewbox = [lon - delta, lat + delta, lon + delta, lat - delta].join(",");
+  const url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=15" +
+    "&q=" + encodeURIComponent(category) +
+    "&viewbox=" + viewbox + "&bounded=1&addressdetails=1";
+
+  // Show loading in dropdown
+  $("searchStatus").textContent = "Searching " + category + " nearby…";
+  $("results").innerHTML = "";
+  openDropdown();
+  $("sidebar").classList.remove("collapsed");
+
+  try {
+    const res = await fetch(url, { headers: { "Accept-Language": "en" } });
+    const data = await res.json();
+    const ul = $("results");
+    ul.innerHTML = "";
+    if (!data.length) { $("searchStatus").textContent = "No " + category + " found nearby. Try moving the map."; openDropdown(); return; }
+    $("searchStatus").textContent = "";
+    data.forEach(r => {
+      const li = document.createElement("li");
+      const parts = (r.display_name || "").split(", ");
+      li.innerHTML = '<div class="rname"></div><div class="rdetail"></div>';
+      li.querySelector(".rname").textContent = parts[0];
+      li.querySelector(".rdetail").textContent = parts.slice(1, 3).join(", ");
+      li.addEventListener("click", () => {
+        showPlaceDetail({
+          name: parts[0],
+          sub: parts.slice(1, 3).join(", "),
+          fullName: r.display_name || "",
+          lat: +r.lat, lon: +r.lon,
+          category: r.category || r.type || category,
+          type: r.type || category
+        });
+        closeDropdown();
+      });
+      ul.appendChild(li);
+    });
+    openDropdown();
+  } catch (err) {
+    $("searchStatus").textContent = "Search failed — check your connection.";
+    openDropdown();
+  }
+}
 
 /* ---------- my location (GPS) ---------- */
 $("myLoc").addEventListener("click", () => {
