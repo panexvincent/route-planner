@@ -1,6 +1,8 @@
 // Route Planner service worker: cache the app shell for instant startup.
 // API/map/routing requests always go to the network (they need live data).
-const CACHE = "route-planner-v2";
+// HTML is network-first so updates are picked up immediately;
+// static assets (icons, manifest) are cache-first.
+const CACHE = "route-planner-v3";
 const SHELL = [
   "./",
   "./index.html",
@@ -26,8 +28,21 @@ self.addEventListener("activate", e => {
 
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
-  // only same-origin shell requests: cache-first
-  if (url.origin !== location.origin) return; // let the browser handle external APIs/tiles
+  if (url.origin !== location.origin) return; // external APIs/tiles: browser handles
+
+  // Network-first for HTML/navigation: always try fresh, fall back to cache
+  if (e.request.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname === "/" || url.pathname.endsWith("/")) {
+    e.respondWith(
+      fetch(e.request).then(resp => {
+        const copy = resp.clone();
+        caches.open(CACHE).then(c => c.put(e.request, copy));
+        return resp;
+      }).catch(() => caches.match(e.request).then(hit => hit || caches.match("./index.html")))
+    );
+    return;
+  }
+
+  // Cache-first for static assets (icons, manifest)
   e.respondWith(
     caches.match(e.request).then(hit => hit || fetch(e.request).then(resp => {
       const copy = resp.clone();
