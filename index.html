@@ -34,16 +34,19 @@
   ::-webkit-scrollbar-track { background:transparent; }
 
   /* ---------- floating panel ---------- */
-  #sidebar { position:absolute; top:calc(16px + var(--safe-top)); left:calc(16px + var(--safe-left)); z-index:1000; width:400px; max-width:calc(100vw - 32px - var(--safe-left) - var(--safe-right)); max-height:calc(100vh - 32px - var(--safe-top) - var(--safe-bottom)); background:var(--panel); border:1px solid var(--line); border-radius:var(--radius-lg); display:flex; flex-direction:column; box-shadow:var(--shadow-lg); overflow:hidden; }
+  #sidebar { position:absolute; top:calc(16px + var(--safe-top)); left:calc(16px + var(--safe-left)); z-index:1000; width:400px; max-width:calc(100vw - 32px - var(--safe-left) - var(--safe-right)); max-height:calc(100vh - 32px - var(--safe-top) - var(--safe-bottom)); background:var(--panel); border:1px solid var(--line); border-radius:var(--radius-lg); display:flex; flex-direction:column; box-shadow:var(--shadow-lg); overflow:visible; }
   #sidebar.collapsed .scroll, #sidebar.collapsed #summary, #sidebar.collapsed #err { display:none; }
-  #brand { padding:12px 16px; display:flex; align-items:center; gap:10px; user-select:none; background:var(--accent-gradient); }
+  #brand { padding:12px 16px; display:flex; align-items:center; gap:10px; user-select:none; background:var(--accent-gradient); border-radius:var(--radius-lg) var(--radius-lg) 0 0; }
   #brand .chev { color:rgba(255,255,255,.7); font-size:12px; transition:transform .2s; cursor:pointer; flex:none; padding:8px 4px; }
   #sidebar.collapsed #brand .chev { transform:rotate(180deg); }
-  #brandHead { border-bottom:none; }
-  .scroll { overflow-y:auto; flex:1; min-height:0; -webkit-overflow-scrolling:touch; }
+  #brandHead { border-bottom:none; position:relative; }
+  .scroll { overflow-y:auto; flex:1; min-height:0; -webkit-overflow-scrolling:touch; border-radius:0 0 var(--radius-lg) var(--radius-lg); }
+
+  /* search dropdown — overlays below header, visible even when collapsed */
+  #searchDropdown { display:none; position:absolute; top:100%; left:0; right:0; z-index:1001; background:var(--panel); border:1px solid var(--line); border-top:none; border-radius:0 0 var(--radius-lg) var(--radius-lg); box-shadow:var(--shadow-lg); max-height:320px; overflow-y:auto; }
+  #searchDropdown.open { display:block; }
 
   /* search — inline in purple header */
-  #searchWrap { padding:10px 20px 4px; }
   #searchRow { display:flex; gap:8px; align-items:center; flex:1; min-width:0; }
   #searchBox { position:relative; flex:1; min-width:0; }
   #search { width:100%; padding:10px 36px 10px 36px; border:1.5px solid rgba(255,255,255,.25); border-radius:12px; font-size:14px; font-family:inherit; outline:none; background:rgba(255,255,255,.15) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,.7)' stroke-width='2.4'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 12px center; backdrop-filter:blur(8px); transition:border-color .2s, background .2s; min-height:44px; color:#fff; }
@@ -54,13 +57,13 @@
   #myLoc { width:44px; height:44px; flex:none; border:1.5px solid rgba(255,255,255,.25); border-radius:12px; background:rgba(255,255,255,.15); backdrop-filter:blur(8px); cursor:pointer; font-size:18px; display:flex; align-items:center; justify-content:center; transition:all .18s; }
   #myLoc:hover { background:rgba(255,255,255,.25); border-color:rgba(255,255,255,.4); }
   #myLoc:disabled { opacity:.5; cursor:default; }
-  #results { list-style:none; margin:8px 0 0; padding:6px; border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; box-shadow:var(--shadow-md); background:#fff; }
+  #results { list-style:none; margin:0; padding:6px; }
   #results li { padding:12px 14px; cursor:pointer; font-size:13.5px; min-height:48px; display:flex; flex-direction:column; justify-content:center; border-radius:var(--radius-sm); transition:background .12s; }
   #results li:hover { background:var(--accent-light); }
   #results li + li { margin-top:2px; }
   #results .rname { font-weight:600; color:var(--ink); }
   #results .rdetail { color:var(--muted); font-size:12px; margin-top:2px; }
-  #searchStatus { font-size:12px; color:var(--muted); padding:8px 2px 0; }
+  #searchStatus { font-size:12px; color:var(--muted); padding:10px 16px; }
 
   /* mode */
   #modeWrap { padding:14px 20px 8px; }
@@ -200,15 +203,13 @@
         </div>
         <span class="chev">▾</span>
       </div>
-    </div>
-    <div class="scroll">
-      <div id="searchWrap">
-      <div id="searchArea">
+      <div id="searchDropdown">
         <ul id="results" style="display:none"></ul>
         <div id="searchStatus"></div>
         <div class="hint" id="locStatus" style="display:none"></div>
       </div>
-      </div>
+    </div>
+    <div class="scroll">
       <div id="stopsWrap">
         <div class="lbl">Your stops</div>
         <ul id="stops"></ul>
@@ -554,16 +555,24 @@ $("navRotate").addEventListener("click", () => {
 
 /* ---------- search (Nominatim) ---------- */
 let searchTimer = null;
+function openDropdown(){ $("searchDropdown").classList.add("open"); }
+function closeDropdown(){ $("searchDropdown").classList.remove("open"); }
+// Close dropdown when clicking outside the sidebar
+document.addEventListener("click", e => {
+  if (!e.target.closest("#sidebar")) closeDropdown();
+});
 $("search").addEventListener("input", e => {
   const q = e.target.value.trim();
   $("searchClear").style.display = q ? "block" : "none";
   clearTimeout(searchTimer);
-  if (q.length < 3) { $("results").style.display = "none"; $("searchStatus").textContent = ""; return; }
+  if (q.length < 3) { closeDropdown(); $("searchStatus").textContent = ""; return; }
   $("searchStatus").textContent = "Searching…";
+  $("results").innerHTML = "";
+  openDropdown();
   searchTimer = setTimeout(() => doSearch(q), 450);
 });
 $("searchClear").addEventListener("click", () => {
-  $("search").value = ""; $("results").style.display = "none"; $("searchStatus").textContent = "";
+  $("search").value = ""; closeDropdown(); $("searchStatus").textContent = "";
   $("searchClear").style.display = "none";
 });
 async function doSearch(q){
@@ -573,7 +582,7 @@ async function doSearch(q){
     const data = await res.json();
     const ul = $("results");
     ul.innerHTML = "";
-    if (!data.length) { $("searchStatus").textContent = "No results found."; ul.style.display = "none"; return; }
+    if (!data.length) { $("searchStatus").textContent = "No results found."; openDropdown(); return; }
     $("searchStatus").textContent = "";
     data.forEach(r => {
       const li = document.createElement("li");
@@ -583,20 +592,22 @@ async function doSearch(q){
       li.querySelector(".rdetail").textContent = parts.slice(1).join(", ");
       li.addEventListener("click", () => {
         addStop({ name: parts[0], sub: parts.slice(1,3).join(", "), lat: +r.lat, lon: +r.lon });
-        ul.style.display = "none"; $("search").value = "";
+        closeDropdown(); $("search").value = "";
         $("searchClear").style.display = "none"; $("searchStatus").textContent = "";
       });
       ul.appendChild(li);
     });
-    ul.style.display = "block";
+    openDropdown();
   } catch (err) {
     $("searchStatus").textContent = "Search failed (network or rate limit).";
+    openDropdown();
   }
 }
 
 /* ---------- my location (GPS) ---------- */
 $("myLoc").addEventListener("click", () => {
   const st = $("locStatus"); st.style.display = "block";
+  openDropdown();
   if (!navigator.geolocation) { st.textContent = "This browser does not support geolocation."; return; }
   st.textContent = "Requesting location…";
   $("myLoc").disabled = true;
@@ -615,6 +626,7 @@ $("myLoc").addEventListener("click", () => {
     addStop({ name, sub, lat, lon, mine: true });
     st.textContent = "";
     st.style.display = "none";
+    closeDropdown();
     $("myLoc").disabled = false;
   }, err => {
     st.textContent = err.code === err.PERMISSION_DENIED
@@ -627,7 +639,6 @@ $("myLoc").addEventListener("click", () => {
 /* ---------- stops list ---------- */
 function pinClass(i, n){ return i === 0 ? "start" : (i === n-1 ? "end" : "mid"); }
 function showSearch(show){
-  $("searchArea").style.display = show ? "block" : "none";
   $("addStopBtn").style.display = show ? "none" : "block";
   $("stopsWrap").style.display = (show && !state.stops.length) ? "none" : "block";
   if (show) $("search").focus();
