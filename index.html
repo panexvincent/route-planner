@@ -37,9 +37,7 @@
   #sidebar { position:absolute; top:calc(16px + var(--safe-top)); left:calc(16px + var(--safe-left)); z-index:1000; width:400px; max-width:calc(100vw - 32px - var(--safe-left) - var(--safe-right)); max-height:calc(100vh - 32px - var(--safe-top) - var(--safe-bottom)); background:var(--panel); border:1px solid var(--line); border-radius:var(--radius-lg); display:flex; flex-direction:column; box-shadow:var(--shadow-lg); overflow:hidden; }
   #sidebar.collapsed .scroll, #sidebar.collapsed #summary, #sidebar.collapsed #err { display:none; }
   #brand { padding:18px 20px 16px; display:flex; align-items:center; gap:12px; cursor:pointer; user-select:none; min-height:56px; background:var(--accent-gradient); }
-  #brand .logo { width:36px; height:36px; border-radius:10px; background:rgba(255,255,255,.2); backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; font-size:18px; color:#fff; flex:none; }
-  #brand h1 { margin:0; font-size:16px; letter-spacing:-.01em; font-weight:700; color:#fff; }
-  #brand p { margin:2px 0 0; font-size:11.5px; color:rgba(255,255,255,.75); font-weight:500; }
+  #brand h1 { margin:0; font-size:17px; letter-spacing:-.01em; font-weight:700; color:#fff; }
   #brand .chev { margin-left:auto; color:rgba(255,255,255,.7); font-size:12px; transition:transform .2s; }
   #sidebar.collapsed #brand .chev { transform:rotate(180deg); }
   #brandHead { border-bottom:none; }
@@ -47,7 +45,11 @@
 
   /* search */
   #searchWrap { padding:18px 20px 6px; }
-  #searchBox { position:relative; }
+  #searchRow { display:flex; gap:8px; align-items:center; }
+  #searchBox { position:relative; flex:1; min-width:0; }
+  #myLoc { width:48px; height:48px; flex:none; border:1.5px solid var(--line); border-radius:14px; background:#fff; cursor:pointer; font-size:20px; display:flex; align-items:center; justify-content:center; box-shadow:var(--shadow); transition:all .18s; }
+  #myLoc:hover { border-color:var(--accent); background:var(--accent-light); }
+  #myLoc:disabled { opacity:.5; cursor:default; }
   #search { width:100%; padding:13px 40px 13px 38px; border:1.5px solid var(--line); border-radius:14px; font-size:14px; font-family:inherit; outline:none; background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236e6e7a' stroke-width='2.4'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E") no-repeat 14px center; box-shadow:var(--shadow); transition:border-color .2s, box-shadow .2s; min-height:48px; color:var(--ink); }
   #search::placeholder { color:var(--muted); }
   #search:focus { border-color:var(--accent); box-shadow:0 0 0 4px rgba(109,74,255,.1); }
@@ -190,25 +192,22 @@
   <div id="sidebar">
     <div id="brandHead">
       <div id="brand">
-        <div class="logo">🧭</div>
-        <div>
-          <h1>Route Planner</h1>
-          <p>Trips, bike rides & hikes — OpenStreetMap</p>
-        </div>
+        <h1>Find a place</h1>
         <span class="chev">▾</span>
       </div>
     </div>
     <div class="scroll">
       <div id="searchWrap">
       <div id="searchArea">
-        <div class="lbl">Find a place</div>
-        <div id="searchBox">
-          <input id="search" type="text" placeholder="Search a place or address…" autocomplete="off" />
-          <button id="searchClear" title="Clear">✕</button>
+        <div id="searchRow">
+          <div id="searchBox">
+            <input id="search" type="text" placeholder="Search a place or address…" autocomplete="off" />
+            <button id="searchClear" title="Clear">✕</button>
+          </div>
+          <button id="myLoc" title="Use my current location">📍</button>
         </div>
         <ul id="results" style="display:none"></ul>
         <div id="searchStatus"></div>
-        <button class="btn btnGhost" id="myLoc" style="margin-top:8px;font-size:12.5px;width:100%">📍 Use my current location</button>
         <div class="hint" id="locStatus" style="display:none"></div>
       </div>
       </div>
