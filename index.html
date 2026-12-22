@@ -126,6 +126,8 @@
   #placeName { font-size:22px; font-weight:800; letter-spacing:-.02em; color:var(--ink); line-height:1.2; }
   #placeCategory { font-size:13px; color:var(--accent); font-weight:600; margin-top:4px; text-transform:capitalize; }
   #placeAddress { font-size:12.5px; color:var(--muted); margin-top:6px; line-height:1.45; }
+  #placeSummary { font-size:13px; color:var(--ink); margin-top:12px; line-height:1.55; padding-top:12px; border-top:1px solid var(--line); }
+  #placeSummary .src { display:block; font-size:11px; color:var(--muted); margin-top:6px; }
   #placeActions { padding:8px 20px 20px; display:flex; flex-direction:column; gap:8px; }
   #placeActions .btn { width:100%; }
   #placeActions .btnRow { display:flex; gap:8px; }
@@ -236,6 +238,7 @@
           <div id="placeName"></div>
           <div id="placeCategory"></div>
           <div id="placeAddress"></div>
+          <div id="placeSummary" style="display:none"></div>
         </div>
         <div id="placeActions">
           <button class="btn btnPrimary" id="placeStart">🚗 Start here</button>
@@ -663,9 +666,11 @@ function showPlaceDetail(place){
   $("placeName").textContent = place.name;
   $("placeCategory").textContent = formatCategory(place.category, place.type);
   $("placeAddress").textContent = place.fullName || place.sub || "";
-  // Set photo (Wikimedia Commons, async)
+  $("placeSummary").style.display = "none";
+  $("placeSummary").innerHTML = "";
+  // Set photo (Wikipedia page image first, then Wikimedia Commons search)
   $("placePhoto").style.backgroundImage = "none";
-  fetchPlacePhoto(place.name);
+  fetchWikipediaData(place.name);
   // Pan map to place
   if (map) map.setView([place.lat, place.lon], 14);
   // Expand sidebar if collapsed
@@ -689,6 +694,59 @@ function formatCategory(cat, type){
   if (type && labels[type]) return labels[type];
   if (cat && labels[cat]) return labels[cat];
   return (type || cat || "Place").replace(/_/g, " ");
+}
+async function fetchWikipediaData(placeName){
+  const stillCurrent = () => currentPlace && currentPlace.name === placeName;
+  try {
+    // Step 1: Search Wikipedia for the best matching page
+    const searchUrl = "https://en.wikipedia.org/w/api.php?action=query&list=search" +
+      "&srsearch=" + encodeURIComponent(placeName) + "&srlimit=1&format=json&origin=*";
+    const searchRes = await fetch(searchUrl);
+    const searchData = await searchRes.json();
+    const results = searchData?.query?.search;
+    if (!results || !results.length) { fetchPlacePhoto(placeName); return; }
+    const pageTitle = results[0].title;
+    if (!stillCurrent()) return;
+
+    // Step 2: Get page summary (extract + thumbnail)
+    const summaryUrl = "https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(pageTitle);
+    const summaryRes = await fetch(summaryUrl);
+    if (!summaryRes.ok) { fetchPlacePhoto(placeName); return; }
+    const summary = await summaryRes.json();
+    if (!stillCurrent()) return;
+
+    // Show summary text
+    if (summary.extract) {
+      const el = $("placeSummary");
+      // Truncate to ~300 chars for brevity
+      let text = summary.extract;
+      if (text.length > 300) {
+        text = text.slice(0, 300);
+        const lastSpace = text.lastIndexOf(" ");
+        if (lastSpace > 200) text = text.slice(0, lastSpace);
+        text += "…";
+      }
+      el.innerHTML = "";
+      el.appendChild(document.createTextNode(text));
+      const src = document.createElement("span");
+      src.className = "src";
+      src.textContent = "— Wikipedia";
+      el.appendChild(src);
+      el.style.display = "block";
+    }
+
+    // Use Wikipedia page image if available (usually better than Commons search)
+    const img = summary.thumbnail?.source || summary.originalimage?.source;
+    if (img) {
+      $("placePhoto").style.backgroundImage = "url('" + img + "')";
+      return;
+    }
+    // Fall back to Commons search for photo
+    fetchPlacePhoto(placeName);
+  } catch (e) {
+    // Wikipedia failed — try Commons for photo only
+    fetchPlacePhoto(placeName);
+  }
 }
 async function fetchPlacePhoto(placeName){
   try {

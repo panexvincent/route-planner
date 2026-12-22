@@ -2,7 +2,7 @@
 // API/map/routing requests always go to the network (they need live data).
 // HTML is network-first so updates are picked up immediately;
 // static assets (icons, manifest) are cache-first.
-const CACHE = "route-planner-v7";
+const CACHE = "route-planner-v8";
 const SHELL = [
   "./",
   "./index.html",
